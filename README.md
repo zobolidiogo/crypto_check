@@ -2,35 +2,34 @@
 
 ![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![Flask](https://img.shields.io/badge/Flask-000000?style=for-the-badge&logo=flask&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=for-the-badge&logo=postgresql&logoColor=white)
-![Supabase](https://img.shields.io/badge/Supabase-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)
-![Render](https://img.shields.io/badge/Render-46E3B7?style=for-the-badge&logo=render&logoColor=black)
+![Oracle Database](https://img.shields.io/badge/Oracle_Autonomous_DB_26ai-F80000?style=for-the-badge&logo=oracle&logoColor=white)
+![OCI](https://img.shields.io/badge/Oracle_Cloud_(OCI)-F80000?style=for-the-badge&logo=oracle&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
 ![Chart.js](https://img.shields.io/badge/Chart.js-FF6384?style=for-the-badge&logo=chartdotjs&logoColor=white)
 
-Plataforma web para simulação de investimentos em criptomoedas com dados de mercado em tempo real, desenvolvida como projeto final do CS50 (Harvard University).
+Plataforma web para simulação de investimentos em criptomoedas com dados de mercado em tempo real, desenvolvida originalmente como projeto final do CS50 (Harvard University) e evoluída para arquitetura cloud de produção.
 
 ---
 
-## Deploy Online
+## Evolução da Infraestrutura
 
-A aplicação está disponível online através do Render:
+O projeto passou por três estágios de amadurecimento de banco de dados e hospedagem:
 
-🔗 **Live Demo:** [app-crypto-check.onrender.com](https://app-crypto-check.onrender.com/)
-
-> Por utilizar o plano gratuito do Render, a aplicação pode levar alguns segundos para iniciar após períodos de inatividade.
+1. **SQLite (Desenvolvimento Inicial):** Prototipagem local rápida durante o CS50.
+2. **PostgreSQL + Supabase / Render (v1 Cloud):** Primeira migração para banco relacional gerenciado em nuvem e deploy PaaS.
+3. **Oracle Autonomous Database 26ai + OCI Compute (Arquitetura Atual):** Migração completa para infraestrutura dedicada na **Oracle Cloud Infrastructure (OCI)**, utilizando **Oracle Autonomous Transaction Processing (26ai)** com pool de conexões TLS (`python-oracledb` em Thin Mode), isolamento de schemas e políticas de Row-Level Security (VPD) nativas no banco.
 
 ---
 
 ## O Desafio
 
-Criar uma aplicação web completa que permitisse aos usuários praticar investimentos em criptomoedas sem risco financeiro, integrando cotações reais de mercado, gerenciamento de portfólio, histórico de transações e visualização de dados através de uma interface intuitiva, responsiva e acessível em diferentes dispositivos.
+Criar uma aplicação web completa que permitisse aos usuários praticar investimentos em criptomoedas sem risco financeiro, integrando cotações reais de mercado, gerenciamento de portfólio, histórico de transações, verificação de conta por e-mail e visualização de dados através de uma interface intuitiva, responsiva e segura.
 
 ---
 
 ## A Solução
 
-Aplicação full-stack que simula uma exchange de criptomoedas, utilizando Flask no backend, PostgreSQL em nuvem via Supabase e integração com a CoinGecko API para dados de mercado em tempo real — com sistema de cache em memória para otimizar requisições e respeitar rate limits.
+Aplicação full-stack que simula uma exchange de criptomoedas, utilizando Flask no backend, Oracle Autonomous Database 26ai na OCI, envio transacional de e-mails via Resend e integração com a CoinGecko API para dados de mercado em tempo real — com sistema de cache em memória para otimizar requisições e respeitar rate limits.
 
 Usuários iniciam com $10.000 virtuais e podem negociar 7 criptomoedas principais:
 
@@ -46,13 +45,13 @@ Usuários iniciam com $10.000 virtuais e podem negociar 7 criptomoedas principai
 
 ## Funcionalidades Principais
 
-### Sistema de Autenticação
+### Sistema de Autenticação e Verificação
 
-- Registro com validação de nome de usuário e senha
-- Login seguro com hashing de senhas via Werkzeug
+- Registro com validação de nome de usuário, nome de exibição, e-mail e senha
+- Login por nome de usuário ou e-mail com hashing seguro via Werkzeug
+- Verificação de e-mail com código temporário (validade de 15 minutos e controle de cooldown de reenvio) via Resend API
 - Gerenciamento de sessões server-side com Flask-Session
-- Proteção de rotas com decorator `@login_required`
-- Redirecionamento automático para usuários já autenticados
+- Proteção de rotas com decorators `@login_required` e `@non_verified_required`
 
 ### Validações de Formulário
 
@@ -63,13 +62,12 @@ Usuários iniciam com $10.000 virtuais e podem negociar 7 criptomoedas principai
 
 **Senha:**
 - Entre 6 e 20 caracteres
-- Obrigatório: letra minúscula, maiúscula e número
-- Sem caracteres especiais
+- Obrigatório: pelo menos uma letra e um número
 
 ### Gestão de Portfólio
 
 - Dashboard interativo com ativos do usuário
-- Cálculo automático do valor total da carteira em tempo real
+- Cálculo automático do valor total da carteira em tempo real com precisão decimal (`Decimal`)
 - Exibição de quantidade, preço unitário e valor total por ativo
 - Saldo em dinheiro virtual separado dos ativos
 
@@ -77,13 +75,13 @@ Usuários iniciam com $10.000 virtuais e podem negociar 7 criptomoedas principai
 
 - Compra de criptomoedas com validação de saldo
 - Venda de ativos com verificação de quantidade disponível
-- Transações atômicas com `BEGIN TRANSACTION` / `COMMIT` / `ROLLBACK`
+- Transações atômicas com `COMMIT` / `ROLLBACK` via pool de conexões
 - Registro completo de todas as operações
 
 ### Histórico de Transações
 
 - Listagem completa ordenada por data (mais recente primeiro)
-- Exibe tipo (BUY/SELL), quantidade, preço unitário e data de cada operação
+- Exibe tipo (`B` / `S`), quantidade, preço unitário e data de cada operação
 
 ### Análise de Mercado
 
@@ -93,121 +91,75 @@ Usuários iniciam com $10.000 virtuais e podem negociar 7 criptomoedas principai
 - Estatísticas de preço máximo e mínimo no período
 - Acesso ao mercado disponível mesmo sem login
 
-### Interface
-
-- Layout responsivo para desktop e mobile
-- Filtros Jinja2 customizados: `usd` (dólar) e `brl` (real brasileiro)
-- Formulário de contato integrado ao layout
-- Página `/about` com informações do projeto
-- Cache HTTP via `@app.after_request` para evitar páginas desatualizadas após logout
-
 ---
 
-## Arquitetura Técnica
+## Arquitetura Técnica & Segurança
 
-### Backend (`app.py`)
+### Backend (`app.py` e `helpers.py`)
 
-- 9 rotas Flask cobrindo autenticação, portfólio, mercado, negociação, histórico e about
-- Integração com PostgreSQL via CS50 SQL
-- Controle de sessões e proteção de rotas
-- Transações atômicas para operações financeiras
+- Rotas Flask cobrindo autenticação, verificação de e-mail, portfólio, mercado, negociação, histórico e opções
+- Pool de conexões persistente com `python-oracledb` (Thin Mode sobre TLS puro, sem necessidade de Wallet)
+- Transações atômicas para operações financeiras (`db_execute_many`)
+- Wrapper de queries com conversão automática de placeholders e injeção de contexto de sessão
 
-### Helpers (`helpers.py`)
+### Defesa em Profundidade no Oracle Autonomous DB 26ai
 
-- `index_crypto_func()` — consulta em lote via `/simple/price` da CoinGecko com cache em memória
-- `crypto_history_format_day()` — histórico de preços via `market_chart` com cache em memória
-- `db_query()` — wrapper seguro para queries com tratamento de exceções
-- `val_nome()` / `val_senha()` — validações de formulário com regras explícitas
-- `usd()` / `brl()` — filtros de formatação monetária registrados no Jinja2
-- `login_required` — decorator de proteção de rotas
-- `apology()` — renderização padronizada de erros
-- `requests.Session()` persistente com API key no header para maior limite de requisições
+- **Controle de Acesso de Rede (ACL):** Banco acessível exclusivamente pelo IP autorizado da VM na OCI sobre TLS (`TCPS`).
+- **Princípio do Menor Privilégio (Separação de Usuários):**
+  - `CRYPTOCHECK_OWNER`: Dono físico das tabelas e pacotes, com login direto bloqueado (`NO AUTHENTICATION`).
+  - `CRYPTOCHECK_APP`: Usuário exclusivo da aplicação Flask, com acesso apenas via sinônimos e permissões restritas de DML (`SELECT`, `INSERT`, `UPDATE`, `DELETE`) — sem privilégios de DDL (`DROP`, `ALTER`, `TRUNCATE`).
+  - `KEEPALIVE_USER`: Usuário sem acesso a tabelas, dedicado exclusivamente a rotinas de health-check (`SELECT 1 FROM DUAL`).
+- **Virtual Private Database (VPD / `DBMS_RLS`):** Política de segurança em nível de linha (Row-Level Security) aplicada diretamente na tabela `T_TRANSACAO` via contexto de sessão (`SYS_CONTEXT`), isolando registros por `id_usuario` na própria camada do SGBD.
 
----
-
-## Sistema de Cache
-
-A aplicação implementa cache em memória para preços e históricos, reduzindo chamadas à API externa e evitando rate limits:
+### Sistema de Cache em Memória
 
 ```python
 CACHE_TEMPO = 60  # segundos
 ```
 
-**Como funciona:**
-- Preços em tempo real e históricos são armazenados em dicionários em memória (`cache_precos`, `cache_historico`)
-- Chave do cache é composta por `ids_cryptos:moeda` (preços) ou `crypto:moeda:dias` (histórico)
-- A cada requisição, verifica se o cache existe e se ainda é válido (menos de 60 segundos)
-- Se válido, retorna os dados em cache sem chamar a API
-- Se expirado ou ausente, busca da CoinGecko, atualiza o cache e retorna os dados
-
-**Benefícios:**
-- Redução drástica de chamadas externas em páginas com múltiplos usuários simultâneos
-- Respeito aos rate limits da CoinGecko
-- Melhora na performance e tempo de resposta da aplicação
-
-**API Key:**
-- Autenticação via `x-cg-demo-api-key` no header da `requests.Session()`, aumentando o limite de requisições permitidas pela CoinGecko
+- Preços em tempo real e históricos são armazenados em dicionários em memória (`cache_precos`, `cache_historico`) com TTL de 60 segundos.
+- Requisições em lote via `/simple/price` ordenam os IDs das criptomoedas para maximizar o reaproveitamento do cache e respeitar os rate limits da CoinGecko API.
 
 ---
 
-## Banco de Dados (PostgreSQL + Supabase)
-
-> Inicialmente o projeto utilizava SQLite durante o desenvolvimento local. Posteriormente, a aplicação foi migrada para PostgreSQL via Supabase, aproximando o projeto de um ambiente de produção real.
+## Modelo de Dados (Oracle Autonomous Database 26ai)
 
 ### `T_USUARIO`
 
 | Campo | Tipo | Descrição |
 |---|---|---|
-| id_usuario | SERIAL PK | Identificador único |
-| nm_usuario | VARCHAR(20) UNIQUE | Nome de usuário |
-| cd_hash | TEXT | Hash da senha |
-| qt_dinheiro | NUMERIC | Saldo virtual (default: 10000) |
+| `id_usuario` | `NUMBER GENERATED BY DEFAULT AS IDENTITY PK` | Identificador único |
+| `nm_display` | `VARCHAR2(20)` | Nome de exibição |
+| `nm_usuario` | `VARCHAR2(20) UNIQUE` | Nome de usuário |
+| `ds_email` | `VARCHAR2(255) UNIQUE` | E-mail do usuário |
+| `st_email_verificado` | `NUMBER(1)` | Status de verificação (`0` ou `1`) |
+| `cd_hash` | `CLOB` | Hash da senha |
+| `ds_foto_perfil` | `CLOB` | Caminho/URL da foto de perfil |
+| `qt_dinheiro` | `NUMBER(18, 2)` | Saldo virtual (default: `10000`) |
+| `dt_criacao` | `TIMESTAMP` | Data de criação da conta |
 
-### `T_TRANSACAO`
+### `T_TRANSACAO` *(Protegida por RLS / VPD)*
 
 | Campo | Tipo | Descrição |
 |---|---|---|
-| id_transacao | SERIAL PK | Identificador único |
-| id_usuario | INTEGER FK | Referência ao usuário |
-| nm_crypto | TEXT | Nome da criptomoeda |
-| qt_crypto | NUMERIC | Quantidade (negativa em SELL) |
-| vl_unitario_usd | NUMERIC | Preço unitário na transação |
-| tp_transacao | TEXT | Tipo: BUY ou SELL |
-| dt_transacao | TIMESTAMP | Data e hora da operação |
+| `id_transacao` | `NUMBER GENERATED BY DEFAULT AS IDENTITY PK` | Identificador único |
+| `id_usuario` | `NUMBER FK` | Referência ao usuário |
+| `nm_crypto` | `VARCHAR2(100)` | Nome da criptomoeda |
+| `qt_crypto` | `NUMBER(24, 8)` | Quantidade (negativa em vendas) |
+| `vl_unitario_usd` | `NUMBER(18, 4)` | Preço unitário na transação |
+| `tp_transacao` | `CHAR(1)` | Tipo: `'B'` (Buy) ou `'S'` (Sell) |
+| `dt_transacao` | `TIMESTAMP` | Data e hora da operação |
 
----
+### `T_CODIGO_EMAIL`
 
-## Frontend (HTML/CSS/JavaScript)
-
-### Templates Jinja2
-
-- `layout.html` — base com navegação e formulário de contato
-- `index.html` — dashboard do portfólio
-- `market.html` — lista de criptomoedas com preços
-- `crypto.html` — página individual com gráfico e estatísticas
-- `buy.html` / `sell.html` — formulários de negociação
-- `history.html` — histórico de transações
-- `login.html` / `register.html` — autenticação
-- `about.html` — sobre o projeto
-- `apology.html` — página de erros
-
-### Chart.js
-
-- Gráfico de linha com histórico de preços dos últimos 30 dias
-- Labels formatados como `dd/mm/aaaa`
-- Estatísticas de máximo e mínimo no período
-
----
-
-### JavaScript (`static/trade.js`)
-
-Cálculo dinâmico do valor estimado nos formulários de compra e venda — atualiza em tempo real conforme o usuário digita a quantidade, multiplicando pelo preço atual sem necessidade de recarregar a página.
-
----
-
-### Responsividade
-
-Layout adaptado para diferentes resoluções via CSS, com navegação fluida em dispositivos móveis e desktop.
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `id_codigo` | `NUMBER GENERATED BY DEFAULT AS IDENTITY PK` | Identificador único |
+| `id_usuario` | `NUMBER FK` | Referência ao usuário |
+| `cd_codigo` | `VARCHAR2(4)` | Código numérico de 4 dígitos |
+| `tp_codigo` | `CHAR(1)` | Finalidade (`'E'` verificação, `'P'` senha) |
+| `dt_expiracao` | `TIMESTAMP` | Timestamp de expiração |
+| `dt_ultimo_envio` | `TIMESTAMP` | Controle de intervalo entre envios |
 
 ---
 
@@ -235,6 +187,8 @@ crypto_check/
     ├── history.html
     ├── login.html
     ├── register.html
+    ├── verification.html
+    ├── options.html
     ├── about.html
     └── apology.html
 ```
@@ -245,9 +199,9 @@ crypto_check/
 
 ### Pré-requisitos
 
-- Python
-- pip
-- Conta no Supabase
+- Python 3.10+
+- Instância Oracle Autonomous Database (ou Oracle Database 21c/23ai/26ai)
+- Chaves de API: CoinGecko e Resend
 
 ### 1. Clone o repositório
 
@@ -256,136 +210,47 @@ git clone https://github.com/zobolidiogo/crypto_check.git
 cd crypto_check
 ```
 
-### 2. Crie um projeto no Supabase
+### 2. Configure o Banco de Dados
 
-1. Acesse https://supabase.com
-2. Crie um novo projeto
-3. Vá em `Project Settings → Database`
-4. Copie a connection string do PostgreSQL
+1. Execute o `schema.sql` no **SQL Worksheet** como `ADMIN` para criar os schemas (`CRYPTOCHECK_OWNER`, `CRYPTOCHECK_APP`), tabelas, sinônimos e políticas VPD/RLS.
+2. Libere o IP da máquina cliente na **Access Control List (ACL)** da instância na OCI.
 
-### 3. Execute o `schema.sql`
-
-1. Abra o **SQL Editor** no Supabase
-2. Cole o conteúdo do `schema.sql`
-3. Execute para criar as tabelas
-
-### 4. Crie o arquivo `.env`
+### 3. Crie o arquivo `.env`
 
 Baseado no `.env.example`:
 
 ```env
-DATABASE_URL=postgresql://usuario:SUA_SENHA@host:5432/postgres
+ADB_DSN=(description= (retry_count=20)(retry_delay=3)(address=(protocol=tcps)(port=1521)(host=seu-host.adb.oraclecloud.com))(connect_data=(service_name=seu_service_name_low.adb.oraclecloud.com))(security=(ssl_server_dn_match=yes)))
+ADB_APP_USER=cryptocheck_app
+ADB_APP_PASS=sua_senha_app
+
 SECRET_KEY=sua_secret_key
-COINGECKO_API_KEY=sua_api_key
+COINGECKO_API_KEY=sua_chave_coingecko
+RESEND_API_KEY=sua_chave_resend
 ```
 
-> O arquivo `.env` não deve ser enviado ao GitHub.
+> O arquivo `.env` é ignorado pelo Git e nunca deve ser versionado.
 
-### 5. Instale as dependências
+### 4. Instale as dependências e execute
 
 ```bash
+python -m venv venv
+source venv/bin/activate  # Linux/macOS
 pip install -r requirements.txt
-```
-
-### 6. Execute a aplicação
-
-```bash
 flask run
 ```
 
-### 7. Acesse no navegador
-
-```txt
-http://127.0.0.1:5000
-```
-
----
-
-## Deploy
-
-A aplicação foi publicada utilizando:
-
-- **Render** — deploy da aplicação Flask
-- **Supabase** — PostgreSQL em nuvem
-
-### Variáveis de ambiente
-
-```env
-DATABASE_URL=your_database_url
-SECRET_KEY=your_secret_key
-COINGECKO_API_KEY=your_api_key
-```
-
----
-
-## Segurança
-
-- Hashing de senhas com Werkzeug
-- Sessões server-side com Flask-Session
-- Proteção de rotas com `@login_required`
-- Validação de inputs no servidor
-- Transações atômicas com rollback em caso de erro
-- Variáveis sensíveis protegidas via `.env`
-- API key no header da sessão HTTP (não exposta no frontend)
-- Cache HTTP para evitar dados desatualizados após logout
-
----
-
-## Diferenciais do Projeto
-
-### Cache em Memória
-Sistema de cache implementado do zero sem dependências externas, com TTL de 60 segundos, chaves compostas e invalidação automática por tempo — reduz chamadas à API e melhora performance.
-
-### Consultas em Lote (Batching)
-Endpoint `/simple/price` da CoinGecko utilizado para buscar múltiplos preços em uma única requisição, com IDs ordenados para maximizar reaproveitamento do cache.
-
-### Transações Atômicas
-Operações de compra e venda protegidas com `BEGIN TRANSACTION` / `COMMIT` / `ROLLBACK`, garantindo consistência dos dados mesmo em caso de falha.
-
-### Arquitetura Modular
-Separação clara entre `app.py` (rotas e lógica de negócio) e `helpers.py` (utilitários, API, validações, formatação) — código reutilizável e fácil de manter.
-
-### Estrutura Próxima de Produção
-PostgreSQL em nuvem, deploy cloud, variáveis de ambiente, API key autenticada e configuração segura — projeto preparado para ambiente real.
-
----
-
-## Melhorias Futuras
-
-- Verificação de email para recuperação de senha
-- WebSockets para atualização de preços sem recarregar a página
-- Sistema de watchlist de criptomoedas
-- Mais criptomoedas disponíveis
-- Dockerização
-- Testes automatizados
-- Cache persistente com Redis (substituindo cache em memória)
-- Background jobs para atualização periódica de preços
-- API própria
-- Sistema de ranking de usuários
+Acesse `http://127.0.0.1:5000` no navegador.
 
 ---
 
 ## Tecnologias Utilizadas
 
-**Backend:** Python, Flask, Flask-Session, Werkzeug, CS50 Library
-
-**Database:** PostgreSQL, Supabase
-
-**Frontend:** HTML5, CSS3, JavaScript, Jinja2, Chart.js
-
-**APIs Externas:** CoinGecko API
-
-**Infraestrutura:** Render, GitHub
-
-**Ferramentas:** VS Code, Git
-
----
-
-## Aprendizados
-
-Este projeto consolidou conhecimentos em desenvolvimento full-stack, integração de APIs, cache em memória, modelagem de banco de dados relacional, PostgreSQL, deploy cloud, segurança em aplicações web, visualização de dados, organização de código e arquitetura web.
-
-Projeto desenvolvido como Final Project do **CS50x: Introduction to Computer Science** da Harvard University.
+- **Backend:** Python, Flask, Flask-Session, Werkzeug, Gunicorn
+- **Database:** Oracle Autonomous Database 26ai, `python-oracledb`, PL/SQL (`DBMS_RLS`)
+- **Frontend:** HTML5, CSS3, JavaScript, Jinja2, Chart.js
+- **APIs Externas:** CoinGecko API, Resend API
+- **Infraestrutura:** Oracle Cloud Infrastructure (OCI Compute + Autonomous DB), Nginx, Systemd, GitHub
 
 ---
 
