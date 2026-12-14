@@ -1,6 +1,5 @@
 import os
 import random
-import psycopg2
 
 from decimal import Decimal
 from flask import Flask, redirect, render_template, request, session
@@ -15,9 +14,9 @@ from helpers import (
     crypto_history_format_day,
     index_crypto_func,
     login_required, apology,
-    non_verified_required, 
+    non_verified_required,
     val_nome, val_senha,
-    val_email, usd, 
+    val_email, usd,
     enviar_email)
 
 load_dotenv()
@@ -32,8 +31,6 @@ app.config["SESSION_PERMANENT"] = False
 app.config["SESSION_TYPE"] = "filesystem"
 Session(app)
 
-db = psycopg2.connect(os.getenv("DATABASE_URL"))
-
 cryptos = ["bitcoin", "tether", "ethereum", "solana", "cardano", "xrp", "dogecoin"]
 
 @app.after_request
@@ -42,9 +39,6 @@ def after_request(response):
     response.headers["Expires"] = 0
     response.headers["Pragma"] = "no-cache"
     return response
-
-
-
 
 
 @app.route("/register", methods=["GET", "POST"])
@@ -85,13 +79,13 @@ def register():
     if confirmacao != senha:
         return render_template("register.html", mensagem="as senhas não conferem", usuario=usuario, nome_display=nome_display, email=email)
 
-    rows_nome = db_query(db, "select nm_usuario from T_USUARIO where nm_usuario = %s", usuario)
+    rows_nome = db_query("SELECT nm_usuario FROM T_USUARIO WHERE nm_usuario = %s", usuario)
     if rows_nome is None:
         return render_template("register.html", mensagem="erro ao acessar o banco de dados", usuario=usuario, nome_display=nome_display, email=email)
     if len(rows_nome):
         return render_template("register.html", mensagem="o usuário já existe", usuario=usuario, nome_display=nome_display, email=email)
 
-    rows_email = db_query(db, "select ds_email from T_USUARIO where ds_email = %s", email)
+    rows_email = db_query("SELECT ds_email FROM T_USUARIO WHERE ds_email = %s", email)
     if rows_email is None:
         return render_template("register.html", mensagem="erro ao acessar o banco de dados", usuario=usuario, nome_display=nome_display, email=email)
     if len(rows_email):
@@ -99,10 +93,10 @@ def register():
 
     hash = generate_password_hash(senha)
 
-    if not db_execute(db, "insert into T_USUARIO (nm_display, nm_usuario, ds_email, cd_hash) values (%s, %s, %s, %s)", nome_display, usuario, email, hash):
+    if not db_execute("INSERT INTO T_USUARIO (nm_display, nm_usuario, ds_email, cd_hash) VALUES (%s, %s, %s, %s)", nome_display, usuario, email, hash):
         return render_template("register.html", mensagem="erro ao cadastrar usuário", usuario=usuario, nome_display=nome_display, email=email)
 
-    rows = db_query(db, "select id_usuario, nm_usuario, nm_display, ds_email, st_email_verificado, ds_foto_perfil from T_USUARIO where nm_usuario = %s and ds_email = %s", usuario, email)
+    rows = db_query("SELECT id_usuario, nm_usuario, nm_display, ds_email, st_email_verificado, ds_foto_perfil FROM T_USUARIO WHERE nm_usuario = %s AND ds_email = %s", usuario, email)
     if rows is None:
         return render_template("register.html", mensagem="erro ao acessar o banco de dados", usuario=usuario, nome_display=nome_display, email=email)
 
@@ -110,12 +104,9 @@ def register():
     session["nm_usuario"] = rows[0]["nm_usuario"]
     session["nm_display"] = rows[0]["nm_display"]
     session["ds_email"] = rows[0]["ds_email"]
-    session["st_email_verificado"] = rows[0]["st_email_verificado"]
+    session["st_email_verificado"] = bool(rows[0]["st_email_verificado"])
     session["ds_foto_perfil"] = rows[0]["ds_foto_perfil"]
     return redirect("/")
-
-
-
 
 
 @app.route("/login", methods=["GET", "POST"])
@@ -126,7 +117,7 @@ def login():
 
     if request.method == "GET":
         return render_template("login.html")
-    
+
     usuario_email = request.form.get("usuario", "").strip().lower()
     senha = request.form.get("senha")
 
@@ -138,34 +129,26 @@ def login():
 
     variavel = "nm_usuario" if "@" not in usuario_email else "ds_email"
 
-    rows = db_query(db, f"select id_usuario, nm_usuario, nm_display, ds_email, st_email_verificado, cd_hash, ds_foto_perfil from T_USUARIO where {variavel} = %s", usuario_email)
+    rows = db_query(f"SELECT id_usuario, nm_usuario, nm_display, ds_email, st_email_verificado, cd_hash, ds_foto_perfil FROM T_USUARIO WHERE {variavel} = %s", usuario_email)
     if rows is None:
         return render_template("login.html", mensagem="erro ao acessar o banco de dados", usuario=usuario_email)
 
     if len(rows) != 1 or not check_password_hash(rows[0]["cd_hash"], senha):
         return render_template("login.html", mensagem="usuário e/ou senha inválido(s)", usuario=usuario_email)
-    
+
     session["id_usuario"] = rows[0]["id_usuario"]
     session["nm_usuario"] = rows[0]["nm_usuario"]
     session["nm_display"] = rows[0]["nm_display"]
     session["ds_email"] = rows[0]["ds_email"]
-    session["st_email_verificado"] = rows[0]["st_email_verificado"]
+    session["st_email_verificado"] = bool(rows[0]["st_email_verificado"])
     session["ds_foto_perfil"] = rows[0]["ds_foto_perfil"]
     return redirect("/")
 
 
-
-
-
 @app.route("/logout")
 def logout():
-
     session.clear()
-
     return redirect("/")
-
-
-
 
 
 @app.route("/change/password")
@@ -185,16 +168,10 @@ def delete_account():
     return render_template("todo.html")
 
 
-
-
-
 @app.route("/options")
 @login_required
-def options(): ## opções: verificar email | trocar de senha | alterar foto de perfil | alterar nome de visualização
+def options():
     return render_template("options.html", display=session["nm_display"], usuario=session["nm_usuario"], email=session["ds_email"], verificado=session["st_email_verificado"], foto=session["ds_foto_perfil"])
-
-
-
 
 
 @app.route("/verify", methods=["GET", "POST"])
@@ -204,17 +181,23 @@ def verify():
 
     if request.method == "GET":
 
-        row = db_query(db,
-            """select
+        row = db_query(
+            """SELECT
                 cd_codigo,
-                extract(epoch from (dt_expiracao - now())) / 60 as minutos_restantes,
-                extract(epoch from (now() - dt_ultimo_envio)) / 60 as minutos_desde_envio
-            from T_CODIGO_EMAIL
-            where id_usuario = %s
-              and tp_codigo = 'E'
-              and dt_expiracao > now()
-            order by dt_expiracao desc
-            limit 1""", session["id_usuario"])
+                (EXTRACT(DAY FROM (dt_expiracao - CURRENT_TIMESTAMP)) * 1440 +
+                 EXTRACT(HOUR FROM (dt_expiracao - CURRENT_TIMESTAMP)) * 60 +
+                 EXTRACT(MINUTE FROM (dt_expiracao - CURRENT_TIMESTAMP)) +
+                 EXTRACT(SECOND FROM (dt_expiracao - CURRENT_TIMESTAMP)) / 60) AS minutos_restantes,
+                (EXTRACT(DAY FROM (CURRENT_TIMESTAMP - dt_ultimo_envio)) * 1440 +
+                 EXTRACT(HOUR FROM (CURRENT_TIMESTAMP - dt_ultimo_envio)) * 60 +
+                 EXTRACT(MINUTE FROM (CURRENT_TIMESTAMP - dt_ultimo_envio)) +
+                 EXTRACT(SECOND FROM (CURRENT_TIMESTAMP - dt_ultimo_envio)) / 60) AS minutos_desde_envio
+            FROM T_CODIGO_EMAIL
+            WHERE id_usuario = %s
+              AND tp_codigo = 'E'
+              AND dt_expiracao > CURRENT_TIMESTAMP
+            ORDER BY dt_expiracao DESC
+            FETCH FIRST 1 ROWS ONLY""", session["id_usuario"])
 
         enviar = False
 
@@ -227,18 +210,18 @@ def verify():
 
         else:
 
-            codigo = random.randint(1000, 9999)
+            codigo = str(random.randint(1000, 9999))
 
-            if not db_execute_many(db, [
+            if not db_execute_many([
                 (
-                    "delete from T_CODIGO_EMAIL where id_usuario = %s and tp_codigo = 'E'", 
+                    "DELETE FROM T_CODIGO_EMAIL WHERE id_usuario = %s AND tp_codigo = 'E'",
                     (session["id_usuario"],)
                 ),
                 (
-                    "insert into T_CODIGO_EMAIL (id_usuario, cd_codigo, tp_codigo, dt_expiracao, dt_ultimo_envio) values (%s, %s, 'E', now() + interval '15 minutes', now() )", 
+                    "INSERT INTO T_CODIGO_EMAIL (id_usuario, cd_codigo, tp_codigo, dt_expiracao, dt_ultimo_envio) VALUES (%s, %s, 'E', CURRENT_TIMESTAMP + INTERVAL '15' MINUTE, CURRENT_TIMESTAMP)",
                     (session["id_usuario"], codigo)
                 )]):
-                    return apology("erro ao acessar banco de dados")
+                return apology("erro ao acessar banco de dados")
 
             enviar = True
 
@@ -258,21 +241,21 @@ def verify():
             except Exception:
                 return apology("não foi possível enviar email de verificação")
 
-            if not db_execute(db, "update T_CODIGO_EMAIL set dt_ultimo_envio = now() where id_usuario = %s and tp_codigo = 'E'", session["id_usuario"]):
+            if not db_execute("UPDATE T_CODIGO_EMAIL SET dt_ultimo_envio = CURRENT_TIMESTAMP WHERE id_usuario = %s AND tp_codigo = 'E'", session["id_usuario"]):
                 return apology("erro ao gerar código de verificação, favor tentar novamente em alguns minutos")
 
         return render_template("verification.html", mensagem="código enviado por email")
 
     codigo = request.form.get("codigo")
 
-    row = db_query(db,
-        """select cd_codigo
-        from T_CODIGO_EMAIL
-        where id_usuario = %s
-          and tp_codigo = 'E'
-          and dt_expiracao > now()
-        order by dt_expiracao desc
-        limit 1""", session["id_usuario"])
+    row = db_query(
+        """SELECT cd_codigo
+        FROM T_CODIGO_EMAIL
+        WHERE id_usuario = %s
+          AND tp_codigo = 'E'
+          AND dt_expiracao > CURRENT_TIMESTAMP
+        ORDER BY dt_expiracao DESC
+        FETCH FIRST 1 ROWS ONLY""", session["id_usuario"])
 
     if row is None:
         return apology("erro ao acessar banco de dados")
@@ -286,13 +269,13 @@ def verify():
     if codigo != str(row[0]["cd_codigo"]):
         return render_template("verification.html", mensagem="código inválido ou expirado")
 
-    if not db_execute_many(db, [
+    if not db_execute_many([
         (
-            "update T_USUARIO set st_email_verificado = true where id_usuario = %s", 
+            "UPDATE T_USUARIO SET st_email_verificado = 1 WHERE id_usuario = %s",
             (session["id_usuario"],)
         ),
         (
-            "delete from T_CODIGO_EMAIL where id_usuario = %s and tp_codigo = 'E'", 
+            "DELETE FROM T_CODIGO_EMAIL WHERE id_usuario = %s AND tp_codigo = 'E'",
             (session["id_usuario"],)
         )]):
 
@@ -303,21 +286,17 @@ def verify():
     return redirect("/options")
 
 
-
-
-
-
 @app.route("/")
 @login_required
 def index():
 
-    rows = db_query(db, "select nm_crypto, sum(qt_crypto) as qt_compras from T_TRANSACAO where id_usuario = %s group by nm_crypto having sum(qt_crypto) > 0", session["id_usuario"])
+    rows = db_query("SELECT nm_crypto, SUM(qt_crypto) AS qt_compras FROM T_TRANSACAO WHERE id_usuario = %s GROUP BY nm_crypto HAVING SUM(qt_crypto) > 0", session["id_usuario"])
 
     if rows is None:
         return apology("erro ao acessar o banco de dados")
 
     portfolio = []
-    total = 0
+    total = Decimal("0")
     linha = []
     moeda = "usd"
 
@@ -325,9 +304,7 @@ def index():
         crypto = row["nm_crypto"]
         linha.append(crypto)
 
-    precos = index_crypto_func(linha=",".join(linha), moeda=moeda)
-
-    # exemplo: {"bitcoin": {"usd": 78088}, "solana": {"usd": 86.19}}
+    precos = index_crypto_func(linha=",".join(linha), moeda=moeda) if linha else {}
 
     if precos is None:
         return apology("não foi possível obter preços")
@@ -340,14 +317,14 @@ def index():
             continue
 
         preco = Decimal(str(precos[crypto][moeda]))
-
-        valor_total = preco * row["qt_compras"]
+        qt_compras = Decimal(str(row["qt_compras"]))
+        valor_total = preco * qt_compras
 
         total += valor_total
 
         portfolio.append({
             "nm_crypto": row["nm_crypto"],
-            "qt_compras": row["qt_compras"],
+            "qt_compras": qt_compras,
             "preco": preco,
             "valor_total": valor_total
         })
@@ -357,79 +334,55 @@ def index():
     if not portfolio:
         mensagem = "Você não possui nenhuma compra"
 
-    row_dinheiro = db_query(db, "select qt_dinheiro from T_USUARIO where id_usuario = %s", session["id_usuario"])
+    row_dinheiro = db_query("SELECT qt_dinheiro FROM T_USUARIO WHERE id_usuario = %s", session["id_usuario"])
     if row_dinheiro is None:
         return apology("erro ao acessar o banco de dados")
 
-    dinheiro = row_dinheiro[0]["qt_dinheiro"]
+    dinheiro = Decimal(str(row_dinheiro[0]["qt_dinheiro"]))
 
     total += dinheiro
 
     return render_template("index.html", portfolio=portfolio, total=total, dinheiro=dinheiro, mensagem=mensagem)
 
 
-
-
-
 @app.route("/market")
 def market():
 
     moeda = "usd"
-
     estoques = []
-
-    cryptos_arrumado = []
-
-    for crypto in cryptos:
-
-        cryptos_arrumado.append(crypto)
-
-    precos = index_crypto_func(linha=",".join(cryptos_arrumado), moeda=moeda)
+    precos = index_crypto_func(linha=",".join(cryptos), moeda=moeda)
 
     if precos is None:
         return apology("não foi possível obter preços")
 
     for crypto in cryptos:
-
-        nome_api = crypto
-
-        if nome_api not in precos:
+        if crypto not in precos:
             continue
-
-        estoque = {
+        estoques.append({
             "nome": crypto,
-            "preco": precos[nome_api][moeda]
-        }
-
-        estoques.append(estoque)
+            "preco": precos[crypto][moeda]
+        })
 
     return render_template("market.html", estoques=estoques)
-
-
-
-
 
 
 @app.route("/market/<crypto>")
 def pagina_crypto(crypto):
 
     days = 31
-    
+
     if crypto not in cryptos:
         return apology("cripto inválida")
-    
+
     historico = crypto_history_format_day(crypto, dias=days)
-    
+
     if not historico:
         return apology("não foi possível obter histórico da criptomoeda")
-    
+
     preco = historico[-1]["preco"]
 
-    precos = []
+    precos = [(p["preco"], p["data"]) for p in historico]
 
-    for preco_historico in historico:
-        precos.append((preco_historico["preco"], preco_historico["data"]))
-    
     if len(precos) > 0:
         max_preco = max(precos, key=lambda x: x[0])[0]
         min_preco = min(precos, key=lambda x: x[0])[0]
@@ -440,59 +393,52 @@ def pagina_crypto(crypto):
     return render_template("crypto.html", days=days, crypto=crypto, preco=preco, historico=historico, max_preco=max_preco, min_preco=min_preco)
 
 
-
-
-
 @app.route("/buy/<crypto>", methods=["GET", "POST"])
 @login_required
 def buy(crypto):
 
-    row_usuario = db_query(db, "select qt_dinheiro from T_USUARIO where id_usuario = %s", session["id_usuario"])
+    row_usuario = db_query("SELECT qt_dinheiro FROM T_USUARIO WHERE id_usuario = %s", session["id_usuario"])
     if row_usuario is None:
         return apology("erro ao acessar o banco de dados")
 
-    dinheiro = row_usuario[0]["qt_dinheiro"]
+    dinheiro = Decimal(str(row_usuario[0]["qt_dinheiro"]))
 
     if crypto not in cryptos:
         return apology("cripto inválida")
-    
+
     historico = crypto_history_format_day(crypto)
-    
+
     if not historico:
         return apology("não foi possível obter o histórico da criptomoeda")
 
-    preco = historico[-1]["preco"]
-
-    if preco is None:
-        return apology("não foi possível obter o preço da criptomoeda")
+    preco = Decimal(str(historico[-1]["preco"]))
 
     if request.method == "GET":
         return render_template("buy.html", dinheiro=dinheiro, crypto=crypto, preco=preco)
-    
+
     quantidade = request.form.get("quantidade")
     if not quantidade:
         return apology("quantidade é obrigatória")
 
     try:
-        quantidade = float(quantidade)
+        quantidade = Decimal(str(quantidade))
         if quantidade <= 0:
             raise ValueError
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, Exception):
         return apology("quantidade deve ser um número positivo")
 
     custo_total = preco * quantidade
 
     if custo_total > dinheiro:
         return apology("dinheiro insuficiente para esta compra")
-    
-    
-    if not db_execute_many(db, [
+
+    if not db_execute_many([
         (
-            "update T_USUARIO set qt_dinheiro = qt_dinheiro - %s where id_usuario = %s",
+            "UPDATE T_USUARIO SET qt_dinheiro = qt_dinheiro - %s WHERE id_usuario = %s",
             (custo_total, session["id_usuario"])
         ),
         (
-            "insert into T_TRANSACAO (id_usuario, nm_crypto, qt_crypto, vl_unitario_usd, tp_transacao) values (%s, %s, %s, %s, 'B')",
+            "INSERT INTO T_TRANSACAO (id_usuario, nm_crypto, qt_crypto, vl_unitario_usd, tp_transacao) VALUES (%s, %s, %s, %s, 'B')",
             (session["id_usuario"], crypto, quantidade, preco)
         )]):
 
@@ -501,92 +447,75 @@ def buy(crypto):
     return redirect("/")
 
 
-
-
-
 @app.route("/sell/<crypto>", methods=["GET", "POST"])
 @login_required
 def sell(crypto):
 
     if crypto not in cryptos:
         return apology("cripto inválida")
-    
+
     historico = crypto_history_format_day(crypto)
-    
+
     if not historico:
         return apology("não foi possível obter o histórico da criptomoeda")
 
-    preco = historico[-1]["preco"]
+    preco = Decimal(str(historico[-1]["preco"]))
 
-    if preco is None:
-        return apology("não foi possível obter o preço da criptomoeda")
-    
-    row = db_query(db, "select sum(qt_crypto) as qt_total from T_TRANSACAO where id_usuario = %s and nm_crypto = %s", session["id_usuario"], crypto)
+    row = db_query("SELECT SUM(qt_crypto) AS qt_total FROM T_TRANSACAO WHERE id_usuario = %s AND nm_crypto = %s", session["id_usuario"], crypto)
     if row is None:
         return apology("erro ao acessar o banco de dados")
-    
-    quantidade_possui = row[0]["qt_total"]
-    if quantidade_possui is None:
-        quantidade_possui = 0
+
+    quantidade_possui = Decimal(str(row[0]["qt_total"])) if row[0]["qt_total"] is not None else Decimal("0")
 
     if quantidade_possui <= 0:
         return apology("você não possui esta criptomoeda para vender")
 
     if request.method == "GET":
         return render_template("sell.html", crypto=crypto, preco=preco, quantidade_possui=quantidade_possui)
-    
+
     quantidade_venda = request.form.get("quantidade_venda")
     if not quantidade_venda:
         return apology("quantidade de venda é obrigatória")
 
     try:
-        quantidade_venda = float(quantidade_venda)
+        quantidade_venda = Decimal(str(quantidade_venda))
         if quantidade_venda <= 0:
             raise ValueError
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, Exception):
         return apology("quantidade de venda deve ser um número positivo")
 
     if quantidade_venda > quantidade_possui:
         return apology("você não possui esta quantidade da criptomoeda para vender")
-    
+
     valor_total_venda = preco * quantidade_venda
-    if not db_execute_many(db, [
+    if not db_execute_many([
         (
-            "insert into T_TRANSACAO (id_usuario, nm_crypto, qt_crypto, vl_unitario_usd, tp_transacao) values (%s, %s, %s, %s, 'S')", 
+            "INSERT INTO T_TRANSACAO (id_usuario, nm_crypto, qt_crypto, vl_unitario_usd, tp_transacao) VALUES (%s, %s, %s, %s, 'S')",
             (session["id_usuario"], crypto, -quantidade_venda, preco)
         ),
         (
-            "update T_USUARIO set qt_dinheiro = qt_dinheiro + %s where id_usuario = %s", 
+            "UPDATE T_USUARIO SET qt_dinheiro = qt_dinheiro + %s WHERE id_usuario = %s",
             (valor_total_venda, session["id_usuario"])
         )]):
 
         return apology("erro ao acessar o banco de dados")
-    
+
     return redirect("/")
-
-
-
 
 
 @app.route("/history")
 @login_required
 def history():
-    transactions = db_query(db, "select nm_crypto, qt_crypto, vl_unitario_usd, tp_transacao, dt_transacao from T_TRANSACAO where id_usuario = %s order by dt_transacao desc", session["id_usuario"])
+    transactions = db_query("SELECT nm_crypto, qt_crypto, vl_unitario_usd, tp_transacao, dt_transacao FROM T_TRANSACAO WHERE id_usuario = %s ORDER BY dt_transacao DESC", session["id_usuario"])
     if transactions is None:
         return apology("erro ao acessar o banco de dados")
-    
+
     return render_template("history.html", transactions=transactions)
-
-
-
 
 
 @app.route("/about")
 def about():
     return render_template("about.html")
-
-
-
 
 
 if __name__ == "__main__":
